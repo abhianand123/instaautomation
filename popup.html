@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Instagram Reels Comment Assistant</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div>
+      <h1>Reels Assistant</h1>
+      <p class="subtitle">Edge • Chrome • Zen Browser</p>
+    </div>
+    <span id="mode-badge" class="badge badge-amber">DRY RUN</span>
+  </header>
+
+  <section class="status-row">
+    <span id="status-badge" class="badge badge-slate">Idle</span>
+    <span id="status-text" class="status-text">Open Instagram Reels to begin.</span>
+  </section>
+
+  <section class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-label">POSTED</div>
+      <div id="stat-posted" class="stat-val val-green">0</div>
+      <div id="stat-posted-total" class="stat-sub">Total: 0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">SKIPPED</div>
+      <div id="stat-skipped" class="stat-val val-amber">0</div>
+      <div id="stat-skipped-total" class="stat-sub">Total: 0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">FAILED</div>
+      <div id="stat-failed" class="stat-val val-red">0</div>
+      <div id="stat-failed-total" class="stat-sub">Total: 0</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <label for="comment-input" class="field-label">Comment text</label>
+    <textarea id="comment-input" rows="2" placeholder="niche gc link in bio"></textarea>
+
+    <div class="inline-row">
+      <label for="limit-input" class="field-label-inline">Session limit</label>
+      <input id="limit-input" type="number" min="1" max="500" value="10" />
+    </div>
+
+    <label class="toggle-row">
+      <input id="dry-run-toggle" type="checkbox" checked />
+      <span>Dry-run mode (never publishes)</span>
+    </label>
+
+    <label class="toggle-row">
+      <input id="auto-advance-toggle" type="checkbox" checked />
+      <span>Auto-next reel after Approve / Skip</span>
+    </label>
+
+    <div class="inline-row">
+      <label for="automation-delay-input" class="field-label-inline">Auto Run delay (s)</label>
+      <input id="automation-delay-input" type="number" min="0" max="3600" value="8" />
+    </div>
+
+    <label class="toggle-row">
+      <input id="nonstop-toggle" type="checkbox" />
+      <span>Nonstop Auto Run (ignore session limit)</span>
+    </label>
+
+    <label class="toggle-row">
+      <input id="panel-visible-toggle" type="checkbox" checked />
+      <span>Show floating panel on Instagram</span>
+    </label>
+  </section>
+
+  <section class="card">
+    <label for="comment-pool" class="field-label">Comment pool (one per line, posted randomly)</label>
+    <textarea id="comment-pool" rows="4" placeholder="niche gc link in bio&#10;dm me for collab&#10;this is fire"></textarea>
+    <div class="inline-row">
+      <span id="pool-count" class="field-label-inline">1 comment</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <label class="toggle-row">
+      <input id="random-timing-toggle" type="checkbox" />
+      <span>Random post timing (max 8s)</span>
+    </label>
+    <div class="inline-row">
+      <label for="delay-min" class="field-label-inline">Min (s)</label>
+      <input id="delay-min" type="number" min="0" max="8" value="2" />
+    </div>
+    <div class="inline-row">
+      <label for="delay-max" class="field-label-inline">Max (s)</label>
+      <input id="delay-max" type="number" min="0" max="8" value="8" />
+    </div>
+    <span class="field-label-inline">Random delay between min and max — never more than 8 seconds.</span>
+  </section>
+
+  <section class="actions-grid">
+    <button id="open-reels-btn" class="btn btn-blue">Open Reels</button>
+    <button id="toggle-active-btn" class="btn btn-amber">Pause</button>
+    <button id="reset-session-btn" class="btn btn-slate">Reset Session</button>
+    <button id="export-btn" class="btn btn-slate">Export History</button>
+  </section>
+
+  <section class="card logs-card">
+    <div class="logs-header">
+      <span class="field-label">Recent Activity</span>
+      <button id="clear-logs-btn" class="link-btn">Clear</button>
+    </div>
+    <div id="logs-list" class="logs-list"></div>
+  </section>
+
+  <footer class="credits">
+    <span>Built by <strong>Abhi Anand</strong></span>
+    <span class="credits-links">
+      <a href="https://www.instagram.com/begusaraikebhatar/" target="_blank" rel="noopener noreferrer">Instagram</a>
+      •
+      <a href="https://github.com/abhianand123" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </span>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

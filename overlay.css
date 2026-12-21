@@ -1,0 +1,302 @@
+#igra-panel,
+#igra-pill {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 2147483000;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #f8fafc;
+  box-sizing: border-box;
+}
+
+#igra-panel *,
+#igra-pill * {
+  box-sizing: border-box;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+#igra-pill {
+  background: #1d4ed8;
+  color: #ffffff;
+  border: 1px solid #60a5fa;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+#igra-pill:hover {
+  background: #2563eb;
+}
+
+#igra-panel {
+  width: 316px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.igra-hidden {
+  display: none !important;
+}
+
+.igra-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #111827;
+  border-bottom: 1px solid #1e293b;
+  padding: 8px 10px;
+  cursor: move;
+  user-select: none;
+}
+
+.igra-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.igra-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.igra-badge {
+  display: inline-block;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.igra-badge-amber { background: #f59e0b; color: #0f172a; }
+.igra-badge-green { background: #10b981; color: #052e16; }
+.igra-badge-red { background: #ef4444; color: #ffffff; }
+.igra-badge-blue { background: #3b82f6; color: #ffffff; }
+.igra-badge-slate { background: #334155; color: #f8fafc; }
+
+.igra-icon-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.igra-icon-btn:hover {
+  color: #f8fafc;
+  background: #1e293b;
+}
+
+.igra-body {
+  padding: 9px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.igra-reel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: #1e293b;
+  border-radius: 7px;
+  padding: 5px 8px;
+}
+
+.igra-reel-id {
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.igra-alert {
+  background: #7f1d1d;
+  border: 1px solid #ef4444;
+  color: #fee2e2;
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.igra-comment-box {
+  width: 100%;
+  min-height: 46px;
+  max-height: 92px;
+  resize: vertical;
+  background: #020617;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.igra-comment-box:focus {
+  outline: none;
+  border-color: #3b82f6;
+}
+
+.igra-pool-box {
+  min-height: 72px;
+  max-height: 140px;
+  border-style: dashed;
+  border-color: #475569;
+  font-style: italic;
+}
+
+.igra-field-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.igra-delay-input {
+  width: 100%;
+  max-width: 92px;
+  justify-self: end;
+  background: #020617;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  border-radius: 7px;
+  padding: 5px 7px;
+  font-size: 12px;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+.igra-delay-input:focus {
+  outline: none;
+  border-color: #3b82f6;
+}
+
+.igra-delay-input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  filter: grayscale(40%);
+}
+
+.igra-nonstop {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: #cbd5e1;
+  margin-top: -2px;
+}
+
+.igra-nonstop input {
+  width: 15px;
+  height: 15px;
+  accent-color: #3b82f6;
+  flex-shrink: 0;
+}
+
+.igra-btn-row {
+  display: grid;
+  gap: 5px;
+}
+
+.igra-cols-2 { grid-template-columns: 1fr 1fr; }
+.igra-cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+
+.igra-btn {
+  border: none;
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  color: #f8fafc;
+  background: #334155;
+  transition: filter 0.1s ease;
+}
+
+.igra-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.igra-btn:disabled {
+  background: #1e293b !important;
+  color: #64748b !important;
+  cursor: not-allowed;
+  filter: none;
+}
+
+.igra-btn-blue { background: #3b82f6; color: #ffffff; }
+.igra-btn-green { background: #10b981; color: #052e16; }
+.igra-btn-amber { background: #f59e0b; color: #0f172a; }
+.igra-btn-red { background: #ef4444; color: #ffffff; }
+.igra-btn-slate { background: #334155; color: #f8fafc; }
+
+.igra-status-line {
+  font-size: 11px;
+  color: #94a3b8;
+  background: #111827;
+  border: 1px solid #1e293b;
+  border-radius: 6px;
+  padding: 5px 7px;
+  min-height: 24px;
+  word-break: break-word;
+}
+
+.igra-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  color: #94a3b8;
+  border-top: 1px solid #1e293b;
+  padding-top: 6px;
+}
+
+.igra-footer strong {
+  color: #f8fafc;
+}
+
+.igra-credits {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  color: #94a3b8;
+  border-top: 1px solid #1e293b;
+  padding-top: 5px;
+}
+
+.igra-credits strong {
+  color: #e2e8f0;
+}
+
+.igra-credits a {
+  color: #60a5fa;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.igra-credits a:hover {
+  text-decoration: underline;
+}

@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Instagram Reels Comment Assistant",
+  "version": "1.1.0",
+  "author": "Abhi Anand",
+  "homepage_url": "https://github.com/abhianand123",
+  "description": "Human-approved Instagram Reels comment assistant for Edge & Chrome. By Abhi Anand • IG: @begusaraikebhatar • GitHub: github.com/abhianand123",
+  "permissions": [
+    "storage",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "https://www.instagram.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Instagram Reels Comment Assistant",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.instagram.com/*"
+      ],
+      "css": [
+        "overlay.css"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
