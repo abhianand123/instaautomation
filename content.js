@@ -21,6 +21,7 @@
     delayMin: 2,
     delayMax: 8,
     nonstop: false,
+    backgroundMode: true,
   };
 
   const DEFAULT_SESSION = {
@@ -167,19 +168,277 @@
     return d.toTimeString().slice(0, 8);
   }
 
-  function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  // ── Background mode ──────────────────────────────────────────────────────
+  // Chromium throttles page timers when the browser window is minimized or
+  // hidden (at most 1 tick/sec, then 1 tick/minute after 5 minutes), which
+  // stalls Auto Run. Background mode fixes that with two layers:
+  //   1. Every sleep in this script is scheduled by a dedicated Web Worker
+  //      living in an extension offscreen document (worker timers are never
+  //      throttled). The content script talks to it through the service worker.
+  //   2. While Auto Run is active, a near-silent (-56 dBFS) WebAudio heartbeat
+  //      marks the tab as "playing audio" (above Chromium's -72 dBFS silence
+  //      threshold but effectively inaudible), so Edge/Chrome neither
+  //      intensely throttle nor freeze/sleep the tab; the tab is also pinned
+  //      non-discardable so memory pressure can't unload it.
+  const bgTimer = {
+    clientId: `igra-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+    seq: 0,
+    pending: new Map(), // local id -> { fire }
+    hubUsable: false,
+    hubPromise: null,
+  };
+
+  const bgKeepAlive = {
+    active: false,
+    audioCtx: null,
+    audioOsc: null,
+    audioGain: null,
+  };
+
+  function ensureTimerHub() {
+    if (!state.settings.backgroundMode) return Promise.resolve(false);
+    if (!extApi?.runtime?.sendMessage) return Promise.resolve(false);
+    if (bgTimer.hubUsable) return Promise.resolve(true);
+    if (bgTimer.hubPromise) return bgTimer.hubPromise;
+    bgTimer.hubPromise = Promise.resolve()
+      .then(() => extApi.runtime.sendMessage({ type: "IGRA_TIMER_ENSURE" }))
+      .then((res) => {
+        bgTimer.hubUsable = Boolean(res?.ok);
+        bgTimer.hubPromise = null;
+        return bgTimer.hubUsable;
+      })
+      .catch(() => {
+        bgTimer.hubUsable = false;
+        bgTimer.hubPromise = null;
+        return false;
+      });
+    return bgTimer.hubPromise;
   }
 
-  // Sleep that resolves early if the user stops automation.
-  async function interruptibleSleep(ms) {
-    const step = 250;
-    const deadline = Date.now() + ms;
-    while (Date.now() < deadline) {
-      if (state.automationStopRequested || !state.automating) return;
-      const remaining = deadline - Date.now();
-      await sleep(Math.min(step, remaining));
+  function notifyBgTimerHub(message) {
+    if (!bgTimer.hubUsable) return;
+    const recover = () => {
+      bgTimer.hubUsable = false;
+      // Re-check the offscreen hub once (deduped) so later timers can use it.
+      ensureTimerHub();
+    };
+    try {
+      const maybePromise = extApi.runtime.sendMessage(message);
+      if (maybePromise && typeof maybePromise.catch === "function") {
+        maybePromise.catch(recover);
+      }
+    } catch (_err) {
+      recover();
     }
+  }
+
+  // setTimeout that keeps accurate timing while the window is minimized.
+  // Returns a cancel function. Falls back to a plain page timer when
+  // background mode is off or the hub is unavailable.
+  function scheduleTimer(fn, ms) {
+    const delay = Math.max(0, Number(ms) || 0);
+    if (state.settings.backgroundMode && bgTimer.hubUsable) {
+      const id = ++bgTimer.seq;
+      let settled = false;
+      let localTimer = null;
+      let usedLocalFallback = false;
+
+      const fire = () => {
+        if (settled) return;
+        settled = true;
+        bgTimer.pending.delete(id);
+        if (localTimer) clearTimeout(localTimer);
+        fn();
+      };
+
+      const fallbackToLocalTimer = () => {
+        if (settled || usedLocalFallback) return;
+        usedLocalFallback = true;
+        bgTimer.pending.delete(id);
+        if (localTimer) clearTimeout(localTimer);
+        localTimer = setTimeout(fire, delay);
+      };
+
+      bgTimer.pending.set(id, { fire });
+
+      // Emergency safety net in case the offscreen document disappears.
+      localTimer = setTimeout(fire, delay + 6000);
+
+      try {
+        const sent = extApi.runtime.sendMessage({
+          type: "IGRA_TIMER_CMD",
+          cmd: "setTimeout",
+          id,
+          ms: delay,
+          clientId: bgTimer.clientId,
+        });
+        if (sent && typeof sent.then === "function") {
+          sent.then(
+            (res) => {
+              if (res && res.ok === false) {
+                bgTimer.hubUsable = false;
+                fallbackToLocalTimer();
+              }
+            },
+            () => {
+              bgTimer.hubUsable = false;
+              fallbackToLocalTimer();
+              ensureTimerHub();
+            }
+          );
+        }
+      } catch (_err) {
+        bgTimer.hubUsable = false;
+        fallbackToLocalTimer();
+        ensureTimerHub();
+      }
+
+      return () => {
+        if (settled) return;
+        settled = true;
+        bgTimer.pending.delete(id);
+        if (localTimer) clearTimeout(localTimer);
+        notifyBgTimerHub({
+          type: "IGRA_TIMER_CMD",
+          cmd: "clearTimer",
+          id,
+          clientId: bgTimer.clientId,
+        });
+      };
+    }
+
+    const nativeId = setTimeout(fn, delay);
+    return () => clearTimeout(nativeId);
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => {
+      scheduleTimer(resolve, ms);
+    });
+  }
+
+  let pendingInterruptSleep = null;
+
+  // Sleep that resolves early if the user stops automation.
+  function interruptibleSleep(ms) {
+    if (state.automationStopRequested || !state.automating) return Promise.resolve();
+    return new Promise((resolve) => {
+      let settled = false;
+      let cancelTimer = null;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (cancelTimer) cancelTimer();
+        if (pendingInterruptSleep === finish) pendingInterruptSleep = null;
+        resolve();
+      };
+      pendingInterruptSleep = finish;
+      cancelTimer = scheduleTimer(finish, ms);
+    });
+  }
+
+  function ensureKeepAliveAudio() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!bgKeepAlive.audioCtx) {
+        bgKeepAlive.audioCtx = new AudioCtx();
+        bgKeepAlive.audioOsc = bgKeepAlive.audioCtx.createOscillator();
+        bgKeepAlive.audioOsc.type = "sine";
+        bgKeepAlive.audioOsc.frequency.value = 440;
+        bgKeepAlive.audioGain = bgKeepAlive.audioCtx.createGain();
+        bgKeepAlive.audioGain.gain.value = 0;
+        bgKeepAlive.audioOsc.connect(bgKeepAlive.audioGain);
+        bgKeepAlive.audioGain.connect(bgKeepAlive.audioCtx.destination);
+        bgKeepAlive.audioOsc.start();
+      }
+      // ~-56 dBFS RMS: above Chromium's -72 dBFS "audible" threshold (so the
+      // tab counts as playing audio) but effectively inaudible to humans.
+      bgKeepAlive.audioGain.gain.value = 0.002;
+      if (bgKeepAlive.audioCtx.state !== "running") {
+        bgKeepAlive.audioCtx.resume().catch(() => {});
+      }
+    } catch (_err) {
+      // Audio keep-alive is best-effort; worker timers still run unthrottled.
+    }
+  }
+
+  // Fully tear down the heartbeat AudioContext. Silencing the gain is not
+  // enough: a live AudioContext keeps the tab flagged as "playing audio" (and
+  // shows Edge's speaker icon), so we close it to release that exemption the
+  // moment Auto Run stops.
+  function teardownKeepAliveAudio() {
+    const ctx = bgKeepAlive.audioCtx;
+    const osc = bgKeepAlive.audioOsc;
+    const gain = bgKeepAlive.audioGain;
+    bgKeepAlive.audioCtx = null;
+    bgKeepAlive.audioOsc = null;
+    bgKeepAlive.audioGain = null;
+    try {
+      if (gain) {
+        gain.gain.value = 0;
+        gain.disconnect();
+      }
+    } catch (_err) {
+      // ignore
+    }
+    try {
+      if (osc) {
+        osc.stop();
+        osc.disconnect();
+      }
+    } catch (_err) {
+      // ignore
+    }
+    try {
+      if (ctx && ctx.state !== "closed") {
+        ctx.close().catch(() => {});
+      }
+    } catch (_err) {
+      // ignore
+    }
+  }
+
+  function startBackgroundKeepAlive() {
+    if (!state.settings.backgroundMode || bgKeepAlive.active) return;
+    bgKeepAlive.active = true;
+    // Retry the timer hub on every run start in case an earlier attempt failed.
+    ensureTimerHub();
+    // Must be called from the Auto Run click gesture so the AudioContext is
+    // allowed to start (autoplay policy).
+    ensureKeepAliveAudio();
+    // Keep the tab pinned (not discardable) while automation runs.
+    try {
+      const sent = extApi.runtime.sendMessage({ type: "IGRA_TAB_KEEPALIVE", on: true });
+      if (sent && typeof sent.catch === "function") sent.catch(() => {});
+    } catch (_err) {
+      // ignore
+    }
+    updateUI();
+  }
+
+  function stopBackgroundKeepAlive() {
+    if (!bgKeepAlive.active) return;
+    bgKeepAlive.active = false;
+    teardownKeepAliveAudio();
+    try {
+      const sent = extApi.runtime.sendMessage({ type: "IGRA_TAB_KEEPALIVE", on: false });
+      if (sent && typeof sent.catch === "function") sent.catch(() => {});
+    } catch (_err) {
+      // ignore
+    }
+    updateUI();
+  }
+
+  // Timer ticks relayed back from the offscreen worker.
+  if (extApi?.runtime?.onMessage) {
+    extApi.runtime.onMessage.addListener((message) => {
+      if (!message || message.type !== "IGRA_TIMER_TICK") return false;
+      if (message.clientId !== bgTimer.clientId) return false;
+      const entry = bgTimer.pending.get(message.id);
+      if (entry) entry.fire();
+      return false;
+    });
   }
 
   function hasExtensionStorage() {
@@ -204,6 +463,14 @@
     state.settings = { ...state.settings, ...patch };
     if (hasExtensionStorage()) {
       await extApi.storage.local.set({ settings: state.settings });
+    }
+    if (patch.backgroundMode === true) {
+      ensureTimerHub().then((ok) => {
+        if (ok && state.automating) startBackgroundKeepAlive();
+      });
+    } else if (patch.backgroundMode === false) {
+      if (bgKeepAlive.active) stopBackgroundKeepAlive();
+      bgTimer.hubUsable = false;
     }
     updateUI();
   }
@@ -846,7 +1113,13 @@
       document.body.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", bubbles: true })
       );
-      window.scrollBy({ top: Math.max(window.innerHeight, 600), behavior: "smooth" });
+      if (document.hidden) {
+        // Smooth scrolling can stall while minimized; apply the scroll jump
+        // immediately so the next reel is laid out and detected.
+        window.scrollBy(0, Math.max(window.innerHeight, 600));
+      } else {
+        window.scrollBy({ top: Math.max(window.innerHeight, 600), behavior: "smooth" });
+      }
     }
 
     const deadline = Date.now() + 3000;
@@ -1126,6 +1399,7 @@
   function stopAutomation() {
     state.automationStopRequested = true;
     state.automating = false;
+    if (pendingInterruptSleep) pendingInterruptSleep();
   }
 
   // Fully automated live posting loop: post current reel, wait the configured
@@ -1162,6 +1436,9 @@
     state.currentReel = startReel;
     state.automating = true;
     state.automationStopRequested = false;
+    // Engage background mode synchronously inside the click gesture (allows
+    // the keep-alive AudioContext to start) before any await below.
+    startBackgroundKeepAlive();
     await saveSessionAndLog(
       {
         status: "Automating",
@@ -1351,12 +1628,13 @@
       state.automating = false;
       state.busy = false;
       state.automationStopRequested = false;
+      stopBackgroundKeepAlive();
       updateUI();
     }
   }
 
   function automationShouldStop() {
-    return state.automationStopRequested || !state.automating;
+    return state.automationStopRequested || !state.automating || !state.settings.assistantActive;
   }
 
   async function onApprove() {
@@ -1622,6 +1900,10 @@
 
     const headerRight = document.createElement("div");
     headerRight.className = "igra-header-right";
+    const bgBadge = document.createElement("span");
+    bgBadge.className = "igra-badge igra-badge-blue igra-hidden";
+    bgBadge.textContent = "BG ON";
+    bgBadge.title = "Background mode active — Auto Run keeps working while Edge is minimized.";
     const modeBadge = document.createElement("span");
     modeBadge.className = "igra-badge igra-badge-amber";
     modeBadge.textContent = "DRY RUN";
@@ -1636,7 +1918,7 @@
       updateUI();
     });
 
-    headerRight.append(modeBadge, minBtn);
+    headerRight.append(bgBadge, modeBadge, minBtn);
     header.append(title, headerRight);
 
     const body = document.createElement("div");
@@ -1824,6 +2106,18 @@
     nonstopLabel.textContent = "Nonstop (ignore session limit)";
     nonstopRow.append(nonstopToggle, nonstopLabel);
 
+    const bgModeRow = document.createElement("label");
+    bgModeRow.className = "toggle-row igra-nonstop";
+    const bgModeToggle = document.createElement("input");
+    bgModeToggle.type = "checkbox";
+    bgModeToggle.checked = Boolean(state.settings.backgroundMode);
+    bgModeToggle.addEventListener("change", () => {
+      saveSettingsPatch({ backgroundMode: bgModeToggle.checked });
+    });
+    const bgModeLabel = document.createElement("span");
+    bgModeLabel.textContent = "Background mode (keeps running when minimized)";
+    bgModeRow.append(bgModeToggle, bgModeLabel);
+
     const statusLine = document.createElement("div");
     statusLine.className = "igra-status-line";
     statusLine.textContent = "Ready on Instagram Reels.";
@@ -1873,6 +2167,7 @@
       randomRow,
       delayRangeRow,
       nonstopRow,
+      bgModeRow,
       statusLine,
       footer,
       credits
@@ -1884,6 +2179,7 @@
     ui = {
       pill,
       panel,
+      bgBadge,
       modeBadge,
       reelIdEl,
       reelBadge,
@@ -1904,6 +2200,7 @@
       delayMaxInput,
       poolBox,
       nonstopToggle,
+      bgModeToggle,
       statusLine,
       statsSpan,
       limitSpan,
@@ -1935,6 +2232,9 @@
       dryCount: state.session.dryRun,
       limit: state.settings.sessionLimit,
       nonstop: state.settings.nonstop,
+      backgroundMode: state.settings.backgroundMode,
+      bgActive: bgKeepAlive.active,
+      hidden: document.hidden,
       commentText: state.settings.commentText || "",
       automationDelay: state.settings.automationDelay ?? 8,
       randomTiming: state.settings.randomTiming,
@@ -1959,6 +2259,7 @@
 
     ui.panel.classList.remove("igra-hidden");
     ui.pill.classList.add("igra-hidden");
+    ui.bgBadge.classList.toggle("igra-hidden", !bgKeepAlive.active);
 
     ui.modeBadge.textContent = state.settings.dryRun ? "DRY RUN" : "LIVE";
     ui.modeBadge.className = state.settings.dryRun
@@ -2019,6 +2320,7 @@
       ui.delayInput.value = String(state.settings.automationDelay ?? 8);
     }
     ui.nonstopToggle.checked = Boolean(state.settings.nonstop);
+    ui.bgModeToggle.checked = Boolean(state.settings.backgroundMode);
     ui.randomToggle.checked = Boolean(state.settings.randomTiming);
     const isRandomTiming = Boolean(state.settings.randomTiming);
     // Fixed delay and random timing are mutually exclusive.
@@ -2076,6 +2378,9 @@
 
   async function init() {
     await loadStateFromStorage();
+    if (state.settings.backgroundMode) {
+      ensureTimerHub();
+    }
     const path = window.location.pathname || "";
     state.minimized = !path.startsWith("/reel");
     mountUI();
@@ -2085,6 +2390,18 @@
       extApi.storage.onChanged.addListener((changes) => {
         if (changes.settings?.newValue) {
           state.settings = { ...DEFAULT_SETTINGS, ...changes.settings.newValue };
+          if (state.settings.backgroundMode) {
+            ensureTimerHub();
+            if (state.automating && !bgKeepAlive.active) {
+              startBackgroundKeepAlive();
+            }
+          } else {
+            if (bgKeepAlive.active) stopBackgroundKeepAlive();
+            bgTimer.hubUsable = false;
+          }
+          if (!state.settings.assistantActive && pendingInterruptSleep) {
+            pendingInterruptSleep();
+          }
         }
         if (changes.session?.newValue) {
           state.session = { ...DEFAULT_SESSION, ...changes.session.newValue };
@@ -2107,6 +2424,39 @@
       }, 400);
     });
     observer.observe(document.body, { childList: true, subtree: true });
+
+    // Background mode: if the page is shown/hidden while Auto Run is active,
+    // make sure the keep-alive audio is still running and refresh the panel.
+    document.addEventListener("visibilitychange", () => {
+      if (bgKeepAlive.active) {
+        ensureKeepAliveAudio();
+      }
+      updateUI();
+    });
+
+    // Release any timers / tab pin owned by this page when it unloads.
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) return;
+      try {
+        if (bgTimer.hubUsable) {
+          extApi.runtime.sendMessage({
+            type: "IGRA_TIMER_CMD",
+            cmd: "clearAll",
+            clientId: bgTimer.clientId,
+          });
+        }
+      } catch (_err) {
+        // ignore
+      }
+      if (bgKeepAlive.active) {
+        try {
+          extApi.runtime.sendMessage({ type: "IGRA_TAB_KEEPALIVE", on: false });
+        } catch (_err) {
+          // ignore
+        }
+      }
+      teardownKeepAliveAudio();
+    });
 
     // Light URL-change check for Instagram SPA navigation (no DOM mutations).
     setInterval(() => {

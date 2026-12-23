@@ -119,6 +119,15 @@ body {
   font-weight: 600;
 }
 
+.bg-hint {
+  display: block;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.35;
+  margin-top: 3px;
+}
+
 textarea, input[type="number"] {
   width: 100%;
   background: #0f172a;

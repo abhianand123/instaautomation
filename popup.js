@@ -13,6 +13,7 @@ const DEFAULT_SETTINGS = {
   delayMin: 2,
   delayMax: 8,
   nonstop: false,
+  backgroundMode: true,
 };
 
 const DEFAULT_SESSION = {
@@ -43,6 +44,7 @@ const el = {
   automationDelayInput: document.getElementById("automation-delay-input"),
   nonstopToggle: document.getElementById("nonstop-toggle"),
   panelVisibleToggle: document.getElementById("panel-visible-toggle"),
+  backgroundModeToggle: document.getElementById("background-mode-toggle"),
   commentPool: document.getElementById("comment-pool"),
   poolCount: document.getElementById("pool-count"),
   randomTimingToggle: document.getElementById("random-timing-toggle"),
@@ -109,6 +111,7 @@ function render(state) {
   }
   el.nonstopToggle.checked = Boolean(settings.nonstop);
   el.panelVisibleToggle.checked = Boolean(settings.panelVisible);
+  el.backgroundModeToggle.checked = Boolean(settings.backgroundMode);
 
   const displayPool =
     Array.isArray(settings.commentPool) && settings.commentPool.length
@@ -215,6 +218,10 @@ el.nonstopToggle.addEventListener("change", () => {
 
 el.panelVisibleToggle.addEventListener("change", () => {
   patchSettings({ panelVisible: el.panelVisibleToggle.checked });
+});
+
+el.backgroundModeToggle.addEventListener("change", () => {
+  patchSettings({ backgroundMode: el.backgroundModeToggle.checked });
 });
 
 function parsePool(text) {
